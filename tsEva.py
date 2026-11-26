@@ -2511,10 +2511,7 @@ def tsEvaTransformSeriesToStatSeasonal_ciPercentile(timeStamps, series, timeWind
                           (seasonalStdDevSeries * stdDevNonSeasonalError)**2)
     
     # Prepare the output object
-    class TrasfData:
-        pass
-        
-    trasfData = TrasfData()
+    trasfData = _helperClass()
     trasfData.runningStatsMulteplicity = nRunMn
     trasfData.stationarySeries = statSeries
     trasfData.trendSeries = trendSeries + trendSeasonality
@@ -2571,10 +2568,7 @@ def tsEvaTransformSeriesToStationaryTrendOnly_ciPercentile(timeStamps, series, t
         trendError = np.nanmean(stdDevSeries) / np.sqrt(N)
         
     # Prepare the output object
-    class TrasfData:
-        pass
-        
-    trasfData = TrasfData()
+    trasfData = _helperClass()
     trasfData.runningStatsMulteplicity = nRunMn
     trasfData.stationarySeries = statSeries
     trasfData.trendSeries = trendSeries
