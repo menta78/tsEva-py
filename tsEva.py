@@ -1630,7 +1630,10 @@ def tsEvaNonStationary(timeAndSeries, timeWindow, **kwargs):
         
 
     # GPD processing
-    if eva[1]['parameters'] is not None and eva[1]['paramCIs'] is not None:
+    gpdCIs = eva[1]['paramCIs']
+    gpdCIsOk = (gpdCIs is not None and np.ndim(gpdCIs) == 2 and np.shape(gpdCIs)[1] >= 3
+                and np.all(np.isfinite(gpdCIs)))
+    if eva[1]['parameters'] is not None and gpdCIsOk:
         epsilonPotX = eva[1]['parameters']['shape']
         errEpsilonPotX = epsilonPotX - eva[1]['paramCIs'][0][2]
         sigmaPotX = eva[1]['parameters']['sigma']
@@ -1700,7 +1703,50 @@ def tsEvaNonStationary(timeAndSeries, timeWindow, **kwargs):
     is_valid = True
     
     return nonStationaryEvaParams, stationaryTransformData, is_valid
-    
+
+def tsEvaSaveNonStationaryAnalysis(fileName, nonStationaryEvaParams, stationaryTransformData):
+    """Save the full output of tsEvaNonStationary to a compressed .npz archive.
+
+    Parameters
+    ----------
+    fileName : str
+        Output file path (should end in '.npz').
+    nonStationaryEvaParams : list
+        [gevObj, potObj] as returned by tsEvaNonStationary.
+    stationaryTransformData : object
+        The trasfData structure from the stationarity transformation.
+
+    Notes
+    -----
+    Uses np.savez_compressed internally — one archive containing both objects
+    as named entries with zlib compression on numpy arrays directly. Loading via
+    tsEvaLoadNonStationaryAnalysis returns them in exactly the same structure so
+    downstream analysis works without modification.
+    """
+    np.savez_compressed(
+        fileName,
+        nonStationaryEvaParams=nonStationaryEvaParams,
+        stationaryTransformData=stationaryTransformData
+    )
+
+def tsEvaLoadNonStationaryAnalysis(fileName):
+    """Load a saved non-stationary analysis from .npz archive.
+
+    Parameters
+    ----------
+    fileName : str
+        Path to the .npz file created by tsEvaSaveNonStationaryAnalysis.
+
+    Returns
+    -------
+    nonStationaryEvaParams : list
+        [gevObj, potObj] as originally saved.
+    stationaryTransformData : object
+        The trasfData structure from the stationarity transformation.
+    """
+    data = np.load(fileName, allow_pickle=True)
+    return data['nonStationaryEvaParams'], data['stationaryTransformData']
+
 def tsEvaStationary(time_and_series, **kwargs):
     # Default arguments
     minPeakDistanceInDays=kwargs.get('minPeakDistanceInDays',-1)
@@ -2233,6 +2279,9 @@ def empdisl(x, nyr):
     
     return empip
 
+# Prepare the output object
+class _helperClass:
+    pass
 
 def tsEvaTransformSeriesToStationaryTrendLinear(timeStamps, series, timeWindow, percentile, **kwargs):
     """
@@ -2346,11 +2395,9 @@ def tsEvaTransformSeriesToStationaryTrendLinear(timeStamps, series, timeWindow, 
     statSer3Mom = tsEvaNanRunningMean(statSer3Mom, int(np.ceil(nRunMn)))
     statSer4Mom = tsEvaNanRunningMean(statSer4Mom, int(np.ceil(nRunMn)))
     
-    # Prepare the output object
-    class TrasfData:
-        pass
+
         
-    trasfData = TrasfData()
+    trasfData = _helperClass()
     trasfData.runningStatsMulteplicity = 0
     trasfData.stationarySeries = statSeries
     trasfData.trendSeries = trendSeries
