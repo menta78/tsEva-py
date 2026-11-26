@@ -228,7 +228,7 @@ def tsCopulaExtremes(inputtimestamps, inputtimeseries, **kwargs):
     timeSlide = kwargs.get('timeSlide', 365.25)
     minPeakDistanceInDaysMonovarSampling = kwargs.get('minPeakDistanceInDaysMonovarSampling', [3] * nSeries)
     maxPeakDistanceInDaysMultivarSampling = kwargs.get('maxPeakDistanceInDaysMultivarSampling', 3)
-    peakType = kwargs.get('peakType', 'allexceedthreshold')
+    peakType = kwargs.get('peakType', 'anyexceedthreshold')
     samplingOrder = kwargs.get('samplingOrder', [])
     smoothInd = kwargs.get('smoothInd', -1)
     timeVaryingCopula = kwargs.get('timeVaryingCopula', True)
@@ -492,7 +492,230 @@ def tsCopulaExtremes(inputtimestamps, inputtimeseries, **kwargs):
             gpdCdf[gpdCdf == 0] = 1e-7
             gpdCDFCopula[:, ii] = gpdCdf
 
+    if kwargs.get('exPostCorrection', True):
+        fam = str(copulaFamily).lower()
+        # Gumbel + GPD (bivariate or multivariate): per-pair rescaling of the shared-shock
+        # rate via the symmetric fraction w_ij; each sub-bivariate theta is corrected.
+        if fam == 'gumbel' and marginalDistributions == 'gpd':
+            correction = tsEvaExPostCorrOfGumbelTheta(
+                samplingAnalysis, timeStampsByTimeWindow, rhoTotal)
+            CopulaAnalysis['exPostCorrection'] = correction
+            # keep the fitted (smoothed) parameters; the active ones become the corrected ones
+            copulaParam['rhoBeforeExPostCorrection'] = [np.copy(r) for r in rhoTotal]
+            for k in range(len(rhoTotal)):
+                rhoTotal[k] = correction['thetaCorrected'][k]
+        # Gaussian + GPD (bivariate or multivariate): per-pair mixture/moment correction,
+        # rho_corr_ij = rho_obs_ij / w_ij with w_ij the symmetric joint fraction; PSD-guarded.
+        elif fam == 'gaussian' and marginalDistributions == 'gpd':
+            correction = tsEvaExPostCorrOfGaussianRho(
+                samplingAnalysis, timeStampsByTimeWindow, rhoTotal)
+            CopulaAnalysis['exPostCorrection'] = correction
+            copulaParam['rhoBeforeExPostCorrection'] = [np.copy(r) for r in rhoTotal]
+            for k in range(len(rhoTotal)):
+                rhoTotal[k] = correction['rhoCorrected'][k]
+
     return CopulaAnalysis
+
+
+def tsEvaExPostCorrOfGumbelTheta(samplingAnalysis, windows, thetaOriginal, maxLagInDays=3):
+    """
+    Ex-post correction of the Gumbel copula parameter, window by window and PAIR by pair,
+    to account for marginal (unpaired) exceedances that dilute the observed dependence.
+
+    Generalizes the original bivariate correction to nSeries variables: each sub-bivariate
+    pair (i, j) gets its own symmetric fraction w_ij and its own corrected theta.
+
+    Per pair (i, j), per window:
+        w_ij     = 2*N11_ij / (2*N11_ij + N10_ij + N01_ij)
+        lambdaU  = 2 - 2^(1/theta_ij)
+        lambdaC  = w_ij * lambdaU
+        thetaC   = log(2) / log(2 - lambdaC)
+
+    thetaOriginal: list of (nSeries, nSeries) theta matrices, one per window
+                   (diagonal = 1, off-diagonals = Gumbel theta for that pair).
+    Returns 'thetaCorrected' with the same list-of-matrices shape.
+    """
+    thetaList = [np.asarray(r, dtype=float) for r in thetaOriginal]
+    nWin = len(thetaList)
+    nSeries = thetaList[0].shape[0]
+
+    N11, N10, N01 = _count_pair_exceedances(samplingAnalysis, windows, nSeries)
+
+    thetaCorrected = []
+    for k in range(nWin):
+        theta_obs = thetaList[k].copy()
+        theta_corr = theta_obs.copy()
+        for i in range(nSeries):
+            for j in range(i + 1, nSeries):
+                denom = 2 * N11[k, i, j] + N10[k, i, j] + N01[k, i, j]
+                if denom > 0:
+                    w = (2 * N11[k, i, j]) / denom
+                    th = theta_obs[i, j]
+                    if np.isfinite(th) and th > 1.0:
+                        lambdaU = 2.0 - 2.0 ** (1.0 / th)
+                        lambdaC = w * lambdaU
+                        if np.isfinite(lambdaC) and (2.0 - lambdaC) > 0 and lambdaC < 2.0:
+                            theta_corr[i, j] = np.log(2.0) / np.log(2.0 - lambdaC)
+                # else: empty window / no joint signal -> keep observed theta
+                theta_corr[j, i] = theta_corr[i, j]
+        thetaCorrected.append(theta_corr)
+
+    return {
+        'thetaOriginal': [np.asarray(r) for r in thetaList],
+        'thetaCorrected': thetaCorrected,
+        'N11': N11, 'N10': N10, 'N01': N01,
+    }
+
+
+def _count_pair_exceedances(samplingAnalysis, windows, nSeries):
+    """
+    Per-window, per-pair exceedance counts shared by the Gumbel and Gaussian ex-post
+    corrections.
+
+    For every sub-bivariate pair (i, j) with i < j, and for every time window, count:
+      N11[i,j]: events where BOTH i and j exceed
+      N10[i,j]: events where only i exceeds
+      N01[i,j]: events where only j exceeds
+
+    An event "exceeds" in variable v if its value is >= the POT threshold for v
+    (thresholdsC[v]). This is essential because non-peak events (jointextremes2)
+    carry finite sub-threshold values in the non-exceeding variable's column, so
+    np.isfinite alone would incorrectly mark every variable as exceeding.
+
+    Events are taken from jointextremes (matched / all-exceed) and jointextremes2
+    (non-peak / any-exceed) stacked together, so the per-pair states are exhaustive.
+
+    Returns three (nSeries, nSeries) arrays (upper triangle populated, symmetric),
+    each with shape (nSeries, nSeries) per window stacked along a leading axis:
+      (nWin, nSeries, nSeries) for N11, N10, N01.
+    """
+    jointextremes = samplingAnalysis['jointextremes']
+    jointextremes2 = samplingAnalysis['jointextremes2']
+    thresholdsC = samplingAnalysis['thresholdsC']      # list of nSeries thresholds
+
+    nWin = len(windows)
+    N11 = np.zeros((nWin, nSeries, nSeries))
+    N10 = np.zeros((nWin, nSeries, nSeries))
+    N01 = np.zeros((nWin, nSeries, nSeries))
+
+    # Stack matched + non-peak events: each has shape (nEvents, nSeries, 2) [time, value]
+    blocks = [b for b in (jointextremes, jointextremes2) if b.size > 0]
+    if not blocks:
+        return N11, N10, N01
+    allEvents = np.vstack(blocks)                      # (nTotal, nSeries, 2)
+    allTimes = allEvents[:, 0, 0]                      # use var-0 time (identical across vars)
+    # Exceedance: value >= threshold for that variable (finite AND above threshold)
+    exceed = np.zeros((allEvents.shape[0], nSeries), dtype=bool)
+    for v in range(nSeries):
+        exceed[:, v] = np.isfinite(allEvents[:, v, 1]) & (allEvents[:, v, 1] >= thresholdsC[v])
+
+    for k, w in enumerate(windows):
+        in_win = (allTimes >= w[0]) & (allTimes <= w[-1])
+        exc = exceed[in_win]                           # (nInWin, nSeries)
+        if exc.size == 0:
+            continue
+        for i in range(nSeries):
+            for j in range(i + 1, nSeries):
+                both = exc[:, i] & exc[:, j]
+                only_i = exc[:, i] & ~exc[:, j]
+                only_j = exc[:, j] & ~exc[:, i]
+                N11[k, i, j] = N11[k, j, i] = np.sum(both)
+                N10[k, i, j] = np.sum(only_i)          # i exceeds, j not
+                N01[k, i, j] = np.sum(only_j)          # j exceeds, i not
+                N10[k, j, i] = np.sum(only_j)          # symmetric: from j's view, "only i"
+                N01[k, j, i] = np.sum(only_i)
+
+    return N11, N10, N01
+
+
+def _psd_clip_offdiag(rho):
+    """
+    Return a copy of correlation matrix `rho` with off-diagonals scaled down (uniformly)
+    just enough to be positive semi-definite. Diagonal is forced to 1. If the matrix is
+    already PSD, it is returned unchanged (up to diagonal re-normalisation).
+    """
+    rho = np.array(rho, dtype=float)
+    n = rho.shape[0]
+    if n <= 1:
+        return rho
+    out = rho.copy()
+    np.fill_diagonal(out, 1.0)
+
+    def _min_eig(m):
+        return float(np.min(np.linalg.eigvalsh((m + m.T) / 2.0)))
+
+    if _min_eig(out) >= -1e-12:
+        return out
+
+    # Bisection on the off-diagonal scale factor s in [0, 1]: out_s = diag + s*offdiag
+    offdiag = out - np.eye(n)
+    lo, hi = 0.0, 1.0
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        cand = np.eye(n) + mid * offdiag
+        if _min_eig(cand) >= -1e-12:
+            lo = mid
+        else:
+            hi = mid
+    out = np.eye(n) + lo * offdiag
+    np.fill_diagonal(out, 1.0)
+    return out
+
+
+def tsEvaExPostCorrOfGaussianRho(samplingAnalysis, windows, rhoOriginal, maxLagInDays=3):
+    """
+    Ex-post correction of the Gaussian copula correlation matrix, window by window and
+    PAIR by pair, to account for marginal (unpaired) exceedances that dilute the
+    observed correlation.
+
+    Model, applied independently to each sub-bivariate pair (i, j):
+      the copula is fitted on the any-peak pool, which is enriched for joint events
+      relative to the full process. The unpaired (marginal-only) events that are
+      excluded from the joint sample would have pulled the correlation toward 0.
+      The symmetric fraction w_ij estimates what share of the full event pool is
+      truly paired; multiplying by w_ij attenuates |rho| toward 0 to account for
+      the unpaired events that the joint sample does not represent.
+
+      rho_corr_ij = rho_obs_ij * w_ij
+
+    w_ij uses the SYMMETRIC fraction for that pair:
+        w_ij = 2*N11_ij / (2*N11_ij + N10_ij + N01_ij)
+
+    Only off-diagonals are corrected; the diagonal stays 1. A PSD guard clips the
+    corrected off-diagonals back into the positive semi-definite cone (multiplying
+    by w < 1 shrinks them, which can in rare asymmetric cases break PSD for
+    nSeries > 2).
+
+    rhoOriginal: list of (nSeries, nSeries) correlation matrices, one per window.
+    """
+    rhoList = [np.asarray(r, dtype=float) for r in rhoOriginal]
+    nWin = len(rhoList)
+    nSeries = rhoList[0].shape[0]
+
+    N11, N10, N01 = _count_pair_exceedances(samplingAnalysis, windows, nSeries)
+
+    rhoCorrected = []
+    for k in range(nWin):
+        rho_obs = rhoList[k].copy()
+        rho_corr = rho_obs.copy()
+        for i in range(nSeries):
+            for j in range(i + 1, nSeries):
+                denom = 2 * N11[k, i, j] + N10[k, i, j] + N01[k, i, j]
+                if denom > 0:
+                    w = (2 * N11[k, i, j]) / denom
+                    if w > 0:
+                        val = np.clip(rho_obs[i, j] * w, -1.0, 1.0)
+                        rho_corr[i, j] = val
+                        rho_corr[j, i] = val
+                # else: empty window / no joint signal -> keep observed correlation
+        # restore positive semi-definiteness of the full matrix
+        rhoCorrected.append(_psd_clip_offdiag(rho_corr))
+
+    return {
+        'rhoOriginal': [np.asarray(r) for r in rhoList],
+        'rhoCorrected': rhoCorrected,
+        'N11': N11, 'N10': N10, 'N01': N01,
+    }
 
 
 def tsCopulaSampleJointPeaksMultiVariatePruning(inputtimestamps, inputtimeseries, **kwargs):
