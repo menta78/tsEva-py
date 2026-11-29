@@ -100,7 +100,7 @@ plt.show()
 print('  plotting POT peaks and GPD return levels on original series')
 hndl = tsPlotSeriesPotGPDRetLevFromAnalysisObj(
     nonStatEvaParams, statTransfData,
-    ylabel='TWL (m)', dateformat='%y', xtick=tickTmStmp,
+    ylabel='TWL (m)', dateformat='%y',
 )
 plt.title('GPD return levels', fontsize=titleFontSize)
 plt.savefig('PotAndReturnLevelsTrendLinear.png')
@@ -112,7 +112,7 @@ plt.show()
 print('  plotting annual maxima and GEV return levels on original series')
 hndl = tsPlotSeriesYearMaxGEVRetLevFromAnalysisObj(
     nonStatEvaParams, statTransfData,
-    ylabel='TWL (m)', dateformat='%y', xtick=tickTmStmp,
+    ylabel='TWL (m)', dateformat='%y',
 )
 plt.title('GEV return levels', fontsize=titleFontSize)
 plt.savefig('YearMaxGEVReturnLevelsTrendLinear.png')
