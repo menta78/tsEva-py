@@ -3266,8 +3266,10 @@ def tsPlotSeriesPotGPDRetLevFromAnalysisObj(nonStationaryEvaParams, stationaryTr
     labelFontSize  = kwargs.get('labelFontSize', 18)
     returnPeriods  = kwargs.get('returnPeriods', [5, 10, 30, 100])
 
-    timestamps = stationaryTransformData.timeStamps
-    series     = stationaryTransformData.nonStatSeries
+    timestamps_num = stationaryTransformData.timeStamps
+    series         = stationaryTransformData.nonStatSeries
+    # Convert datenum to pandas datetime objects for proper date formatting (matches GEV variant)
+    timestamps     = pd.to_datetime(timestamps_num - 719529, unit='D', origin='unix') + pd.Timedelta(hours=1)
 
     epsilon      = nonStationaryEvaParams[1]['parameters']['epsilon']
     sigma        = nonStationaryEvaParams[1]['parameters']['sigma']
@@ -3329,8 +3331,10 @@ def tsPlotSeriesYearMaxGEVRetLevFromAnalysisObj(nonStationaryEvaParams, stationa
     labelFontSize  = kwargs.get('labelFontSize', 18)
     returnPeriods  = kwargs.get('returnPeriods', [5, 10, 30, 100])
 
-    timestamps = stationaryTransformData.timeStamps
-    series     = stationaryTransformData.nonStatSeries
+    timestamps_num = stationaryTransformData.timeStamps
+    series         = stationaryTransformData.nonStatSeries
+    # Convert datenum to pandas datetime objects for proper date formatting (matches GPD variant)
+    timestamps     = pd.to_datetime(timestamps_num - 719529, unit='D', origin='unix') + pd.Timedelta(hours=1)
 
     epsilon      = nonStationaryEvaParams[0]['parameters']['epsilon']
     sigma        = nonStationaryEvaParams[0]['parameters']['sigma']
