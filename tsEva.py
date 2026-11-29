@@ -1124,7 +1124,7 @@ def tsEvaButterLowPass(series, windowSize, order=2):
     cutoff = 1.0 / max(windowSize, 2.0)
     # Keep cutoff strictly below Nyquist
     cutoff = min(cutoff, 0.99 * nyq)
-    b, a = butter(order, cutoff, btype='low', analog=False)
+    b, a = butter(order, cutoff, btype='low', analog=False, fs=1.0)
     padlen = min(3 * max(len(b), len(a)) - 1, n - 1)
     return filtfilt(b, a, series, padlen=padlen)
 
