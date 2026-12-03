@@ -508,48 +508,18 @@ class ProbObject:
 
 
 def tsEvaNanRunningPercentile(series, windowSize, percent, **kwargs):
-    series = np.array(series)
-    length = len(series)
-    
-    # Configuration
-    if windowSize > 2000: delta = 1.0
-    elif windowSize > 1000: delta = 2.0
-    elif windowSize > 100: delta = 5.0
-    else: raise ValueError("window size cannot be less than 100")
-        
-    n_low_limit = kwargs.get('nLowLimit', 100)
-    p_delta = kwargs.get('percentDelta', delta)
-    pM_target, pP_target = percent - p_delta, percent + p_delta
-    
-    rn_prcnt0 = np.full(length, np.nan)
+    """Compute an exact centered running percentile, then low-pass filter it."""
+    if windowSize <= 100:
+        raise ValueError("window size must be greater than 100")
+
     dx = int(np.ceil(windowSize / 2))
-    
-    # 1. Initialize
-    prob_obj = ProbObject(series[0 : dx + 1], pM_target, percent, pP_target)
-    rn_prcnt0[0] = prob_obj.t
-    
-    # 2. Process
-    for ii in range(1, length):
-        min_idx = max(ii - dx, 0)
-        max_idx = min(ii + dx, length - 1)
-        
-        # Remove exiting (left)
-        if min_idx > 0:
-            prob_obj.update(series[min_idx - 1], adding=False)
+    windows = pd.Series(series).rolling(2 * dx + 1, center=True, min_periods=1)
+    rn_prcnt0 = windows.quantile(percent / 100, interpolation='linear').to_numpy(copy=True)
+    # Keep the first-window estimate even when it has fewer valid samples.
+    insufficient = windows.count().to_numpy() <= kwargs.get('nLowLimit', 100)
+    insufficient[:1] = False
+    rn_prcnt0[insufficient] = np.nan
 
-        # Add entering (right)
-        if max_idx < length - 1:
-            prob_obj.update(series[max_idx + 1], adding=True)
-
-        # Re-initialize if the percentile drifted too far
-        if prob_obj.is_out_of_bounds():
-            prob_obj = ProbObject(series[min_idx : max_idx + 1], pM_target, percent, pP_target)
-            
-        # Interpolate
-        if prob_obj.N > n_low_limit:
-            rn_prcnt0[ii] = prob_obj.interpolate()
-
-    # 3. Smooth and Return
     # Fill NaNs for the filter (interpolate), then apply Butterworth low-pass
     rn_prcnt_filled = pd.Series(rn_prcnt0).interpolate(limit_direction='both').values
     rnprcnt = tsEvaButterLowPass(rn_prcnt_filled, windowSize)
