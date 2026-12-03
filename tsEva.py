@@ -883,10 +883,10 @@ def tsTimeSeriesToPointData(ms, pot_threshold, pot_threshold_error, minPeakDista
 
 def tsEvaSampleData(ms, **kwargs):
     pctsDesired = [90, 95, 99, 99.9]
-    meanEventsPerYear=kwargs.get('meanEventsPerYear',5)
+    potEventsPerYear = kwargs.pop('potEventsPerYear', kwargs.get('meanEventsPerYear', 5))
     potPercentiles=kwargs.get('potPercentiles', list(np.arange(97, 99.5, 0.5)))  # [97, 97.5, 98, 98.5, 99] — matches tsEva 2.0 examples
 
-    POTData = tsGetPOT(ms, potPercentiles, meanEventsPerYear, **kwargs)
+    POTData = tsGetPOT(ms, potPercentiles, potEventsPerYear, **kwargs)
 
     vals = np.nanquantile(ms[:, 1], [x / 100 for x in pctsDesired])
     
@@ -912,7 +912,8 @@ def tsEvaSampleData(ms, **kwargs):
 
     return pointData
 
-def tsGetPOT(ms, pcts, desiredEventsPerYear, **kwargs):
+def tsGetPOT(ms, pcts, potEventsPerYear=5, **kwargs):
+    potEventsPerYear = kwargs.pop('desiredEventsPerYear', potEventsPerYear)
     
     minPeakDistanceInDays=kwargs.get('minPeakDistanceInDays',3)
     if minPeakDistanceInDays == -1:
@@ -927,9 +928,9 @@ def tsGetPOT(ms, pcts, desiredEventsPerYear, **kwargs):
     nyears = round((np.max(ms[:, 0]) - np.min(ms[:, 0])) / 365.25)
         
         
-    numperyear = np.empty(len(pcts))
-    minnumperyear = np.empty(len(pcts))
-    thrsdts = np.empty(len(pcts))
+    numperyear = np.full(len(pcts), np.nan)
+    minnumperyear = np.full(len(pcts), np.nan)
+    thrsdts = np.full(len(pcts), np.nan)
     gpp = np.empty(len(pcts))
     gpp[:]=np.nan
     devpp = np.empty(len(pcts))
@@ -958,17 +959,21 @@ def tsGetPOT(ms, pcts, desiredEventsPerYear, **kwargs):
         nperYear=tsGetNumberPerYear(ms,locs);
         minnumperyear[ipp]=np.nanmin(nperYear);
 
-        if ipp>0 and numperyear[ipp] < minEventsPerYear and minnumperyear[ipp]<minEventsPerYear:
+        if potEventsPerYear == -1 and ipp>0 and numperyear[ipp] < minEventsPerYear and minnumperyear[ipp]<minEventsPerYear:
             break
 
-    diffs_npy = np.diff(np.nan_to_num(numperyear[::-1]))
+    diffs_npy = np.diff(numperyear[:ipp + 1][::-1])
     diffNPerYear = np.mean(diffs_npy) if len(diffs_npy) > 0 else 1
     if diffNPerYear == 0:
         diffNPerYear = 1
 
-    diffs_thr = np.diff(np.nan_to_num(thrsdts))
+    diffs_thr = np.diff(thrsdts[:ipp + 1])
     thresholdError = (np.mean(diffs_thr) / diffNPerYear / 2) if len(diffs_thr) > 0 else 0
     indexp = ipp
+    if len(pcts) > 1 and potEventsPerYear != -1:
+        candidates = np.flatnonzero(numperyear > 0)
+        if candidates.size:
+            indexp = min(candidates, key=lambda i: (abs(numperyear[i] - potEventsPerYear), -pcts[i]))
 
     if indexp is not None:
         thrsd = np.quantile(ms[:, 1], pcts[indexp] / 100)
@@ -978,7 +983,7 @@ def tsGetPOT(ms, pcts, desiredEventsPerYear, **kwargs):
         pct = None
         
     #    if tail == "high":
-    locs,pks = find_peaks(ms[:, 1], distance=minPeakDistance, height=thrsdt)
+    locs,pks = find_peaks(ms[:, 1], distance=minPeakDistance, height=thrsd)
 #    if tail == "low":
 #        locs,pks = declustpeaks(data=ms[:, 1], minpeakdistance=minPeakDistance, minrundistance=minRunDistance, qt=thrsd)
     peaks=pks['peak_heights']
@@ -1554,7 +1559,8 @@ def tsEvaNonStationary(timeAndSeries, timeWindow, **kwargs):
     
     # Estimate non stationary EVA parameters
     print("Executing stationary EVA")
-    pointData = tsEvaSampleData(ms, meanEventsPerYear=potEventsPerYear, **kwargs)
+    sampling_options = {**kwargs, 'potEventsPerYear': potEventsPerYear}
+    pointData = tsEvaSampleData(ms, **sampling_options)
     alphaCi = 0.68
     _, eva, is_valid = tsEVstatistics(pointData, alphaci=alphaCi, gevMaxima=gevMaxima, gevType=gevType, gpdType=gpdType, evdType=evdType, tail=None)
     
