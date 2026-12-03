@@ -3,7 +3,7 @@
 This folder contains the tsEVA reference documents used to guide analysis and code-writing.
 
 ## Authority rules (non-negotiable)
-- **0_README.md is the routing authority.**
+- **0_README.md is the routing authority.** tsEva-py is the actively developed implementation. Verify current behavior in the local Python source and examples when these notes disagree.
 - **Only use tsEVA functions/workflows that are explicitly documented** in the reference files listed here.
 - If a capability is mentioned conceptually but not demonstrated in the examples/guidelines, **do not invent function names**. You may provide "speculative notes" separately and clearly labeled.
 

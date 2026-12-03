@@ -1,7 +1,7 @@
 ## Key References
 
 - **Mentaschi et al. (2016)** - Transformed-Stationary approach, *Hydrol. Earth Syst. Sci.*, 20, 3527-3547
-- **Bahmanpour et al. (2025)** - Transformed-Stationary EVA 2.0: A Generalized Framework for Non-Stationary Joint Extremes Analysis, *Hydrol. Earth Syst. Sci.* (under review)
+- Bahmanpour, M. H., et al. (2026). Transformed-stationary EVA 2.0: a generalized framework for non-stationary multivariate extremes analysis. Hydrol. Earth Syst. Sci., 30, 2301–2314. [Published article](https://doi.org/10.5194/hess-30-2301-2026).
 
 ## Studies employing tsEva (non exhaustive list)
 

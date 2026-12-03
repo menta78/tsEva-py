@@ -1,8 +1,8 @@
-# tsEVA 2.0 — Monovariate and Marginal Extreme Value Analysis Guidelines (Python port)
+# tsEVA 2.0 — Monovariate and Marginal Extreme Value Analysis Guidelines
 
 ## Scope and purpose of these guidelines
 
-This document defines **methodological guidelines** for monovariate extreme value analysis (EVA) and marginal modelling in **tsEva-py**, the Python port of tsEVA 2.0.
+This document defines **methodological guidelines** for monovariate extreme value analysis (EVA) and marginal modelling in **tsEva-py**.
 
 It is intentionally **not limited to a single parameter or function**. Instead, it provides a structured way to document, justify, and apply key modelling choices that influence:
 
@@ -59,10 +59,10 @@ Examples:
 ```python
 potPercentiles = [99]                # single fixed threshold
 potPercentiles = list(np.arange(97, 99.5 + 0.25, 0.5))   # scan over multiple candidate thresholds
-# → [97.0, 97.5, 98.0, 98.5, 99.0] (extend to 99.5 if desired)
+# → [97.0, 97.5, 98.0, 98.5, 99.0, 99.5]
 ```
 
-Percentiles are always applied to the **original (non-transformed) series**.
+In tsEvaNonStationary, POT percentiles apply to the transformed stationary series. The fitted threshold is mapped back to physical units using the local trend and scale. The stationary sampling workflow applies the percentile to its input series.
 
 ---
 
@@ -135,20 +135,17 @@ When multiple percentiles are provided, tsEva-py selects the percentile that yie
 
 This rule is deterministic, transparent, and insensitive to the spacing of the percentile grid.
 
-Candidate thresholds that yield too few total peaks are excluded to prevent unstable tail fits.
+Adaptive selection compares candidates with at least one peak. Check the resulting sample size before interpreting a tail fit.
 
 ---
 
 ### 1.5 Uncertainty associated with the POT threshold
 
-In tsEva-py, POT threshold uncertainty reflects the **resolution of the percentile scan**, not statistical estimation error. `tsGetPOT` returns a `thresholdError` computed from the local spacing between candidate thresholds and their event rates; it is stored on the GPD entry as `nonStationaryEvaParams[1]['thresholdError']`.
-
-* It represents how much the threshold would change if a nearby percentile were selected.
-* It is estimated locally around the selected percentile.
-
-This uncertainty is propagated consistently into return-level uncertainty estimates (`tsEvaComputeReturnLevelsGPD` accepts `thresholdStdErr`).
+The POT sampler estimates threshold resolution from the mean adjacent threshold spacing across the scanned grid and the mean change in events per year. A single candidate gives zero scan resolution. The non-stationary GPD stores this diagnostic under `nonStationaryEvaParams[1]['stationaryParams']['thresholdError']`. The physical-space threshold error used for return levels is a separate quantity derived from the transformation errors.
 
 ---
+
+For the default trendCIPercentile transform, the amplitude uses the exact centered percentile of detrended samples, followed by Butterworth smoothing. The smoothed series is divided by its record mean and multiplied by the record standard deviation of detrended samples. The fitted GPD shape is constant through time.
 
 ### 1.6 Consistency between `ciPercentile` and `potPercentiles`
 
@@ -246,7 +243,7 @@ which states that a good choice is 99.
 
 Non-stationary extreme value analysis in tsEva-py relies on the **Transformed–Stationary (TS) approach**, in which non-stationarity is first isolated and removed through a transformation, and extreme value theory is then applied to the transformed (approximately stationary) series.
 
-Within this framework, the parameter `ciPercentile` plays a central role in how tsEva-py estimates the **time-varying amplitude** of the process. It is mandatory for the transformations `trendlinear`, `trendCIPercentile`, and `seasonalCIPercentile`.
+Within this framework, the parameter `ciPercentile` plays a central role in how tsEva-py estimates the **time-varying amplitude** of the process. It defaults to 99 for the transformations `trendlinear`, `trendCIPercentile`, and `seasonalCIPercentile`.
 
 ---
 
@@ -357,7 +354,7 @@ The output of `tsEvaNonStationary` consists of a tuple `(nonStationaryEvaParams,
 ### 3.1 stationaryTransformData
 This is the 2nd output of `tsEvaNonStationary`.
 
-To inspect/analyze `stationaryTransformData`, start with a structural audit: list fields, check array sizes, data types, and quantify missing values (NaN counts). Treat `timeStamps` as the only time axis saved: it is reconstructed by the algorithm and is the reference grid for all stored series (even if some components originate from running statistics). The core output is `stationarySeries` (post-transform) and it is the primary validity diagnostic: assess whether it looks "supposed-stationary" by checking for residual trend, residual seasonality, changing spread, and distributional drift. `trendSeries` represents the time-varying central tendency removed by the transform. `stdDevSeries` is a time-varying scale/tail-size proxy: historically it came from running standard deviation (hence the name), but under ciPercentile-style transforms it instead reflects the distance between the mean/trend and high percentiles (i.e., a robust tail amplitude measure). If seasonal analysis was applied, *NonSeasonal* fields store the long-term (non-seasonal) change separately from the seasonal component. Use `statSer3Mom` and `statSer4Mom` (3rd/4th moments of stationarySeries) to diagnose changing skewness/kurtosis after transformation. `runningStatMultiplicity` documents the running-stat support (windowing/multiplicity). Finally, interpret *Error fields cautiously: some uncertainties are time-dependent vectors, others may be scalar constants depending on the estimation step.
+To inspect/analyze `stationaryTransformData`, start with a structural audit: list fields, check array sizes, data types, and quantify missing values (NaN counts). Treat `timeStamps` as the only time axis saved: it is reconstructed by the algorithm and is the reference grid for all stored series (even if some components originate from running statistics). The core output is `stationarySeries` (post-transform) and it is the primary validity diagnostic: assess whether it looks "supposed-stationary" by checking for residual trend, residual seasonality, changing spread, and distributional drift. `trendSeries` represents the time-varying central tendency removed by the transform. `stdDevSeries` is a time-varying scale/tail-size proxy: historically it came from running standard deviation (hence the name), but under ciPercentile-style transforms it instead reflects the distance between the mean/trend and high percentiles (i.e., a robust tail amplitude measure). If seasonal analysis was applied, *NonSeasonal* fields store the long-term (non-seasonal) change separately from the seasonal component. The diagnostic plot labels rolling third and fourth central moments as skewness and kurtosis and draws reference lines at zero and one. Estimate standardized moments directly when assessing stationarity. `runningStatsMulteplicity` documents the running-stat support (windowing/multiplicity). Finally, interpret *Error fields cautiously: some uncertainties are time-dependent vectors, others may be scalar constants depending on the estimation step.
 
 When the `trendlinear` transformation is used, `stationaryTransformData` may also include summary-change diagnostics computed on the annual series. These can include p-values assessing change (e.g., `pValueChange*` such as annual/other aggregations) and percent change metrics over the analyzed period, notably the percentage change in the annual ciPercentile-based scale/tail proxy (e.g., `percentChangePercentile`) and a corresponding trend metric (e.g., `percentChangeTrend`). These fields are not always present: they are only computed/stored when `trendlinear` is used, so their absence should not be treated as an error—just an indication that a different transformation was applied.
 In particular:

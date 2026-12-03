@@ -1,6 +1,6 @@
 # tsEVA 2.0 - Monovariate Examples Reference (Python)
 
-This document contains all example scripts for monovariate extreme value analysis using the tsEva-py framework — the Python port of the MATLAB tsEVA toolbox.
+This document describes selected example scripts for monovariate extreme value analysis using the tsEva-py framework.
 
 ---
 
@@ -10,7 +10,7 @@ This document contains all example scripts for monovariate extreme value analysi
 - `tsEvaStationary(time_and_series, **kwargs)` - Stationary EVA (GEV/GPD) on time series
 - `tsEvaNonStationary(timeAndSeries, timeWindow, **kwargs)` - Non-stationary EVA with transformation
 - `tsEvaSampleData(ms, **kwargs)` - POT sampling and block maxima computation
-- `tsGetPOT(ms, pcts, desiredEventsPerYear, **kwargs)` - Peaks-over-threshold extraction
+- `tsGetPOT(ms, pcts, potEventsPerYear=5, **kwargs)` - Peaks-over-threshold extraction
 
 ### Return Level Computation
 - `tsEvaComputeReturnLevelsGEVFromAnalysisObj(nonStationaryEvaParams, returnPeriodsInYears, **kwargs)` - Compute GEV return levels from analysis object
@@ -167,7 +167,7 @@ nonStatEvaParams, statTransfData, isValid = tsEvaNonStationary(
 
 **Key Features:**
 - Loads data from `.mat` file via `scipy.io.loadmat`
-- Linear trend transformation: `transfType='trendlinear'`, requires `ciPercentile`
+- Linear trend transformation: `transfType='trendlinear'`, uses `ciPercentile` (default 99)
 - Multiple POT percentiles scanned: `potPercentiles=[97, 97.5, 98, 98.5, 99]` to match target events/year
 - Diagnostic plots showing series + POT peaks + time-varying GPD return levels, and series + annual maxima + GEV return levels
 - Return level comparison at beginning vs end of series
@@ -349,11 +349,11 @@ rlevGPD, rlevGPDErr = tsEvaComputeReturnLevelsGPDFromAnalysisObj(
 ```
 
 ### Transformation Types
-- `'trend'` - long-term trend via running mean; CI via running std dev (default)
+- `'trend'` - Butterworth-smoothed trend and variance-based amplitude
 - `'seasonal'` - long-term + seasonal variability (multiplicative); uses monthly maxima for GEV
-- `'trendlinear'` - linear trend fit; requires `ciPercentile`; CI via linear fit of a percentile
-- `'trendCIPercentile'` - running-mean trend; CI via running percentile; requires `ciPercentile`
-- `'seasonalCIPercentile'` - seasonal transformation; CI via running percentile; requires `ciPercentile`
+- `'trendlinear'` - linear trend fit; uses `ciPercentile` (default 99); CI via linear fit of a percentile
+- `'trendCIPercentile'` - default transform with Butterworth trend and smoothed running-percentile amplitude
+- `'seasonalCIPercentile'` - seasonal transformation; CI via running percentile; uses `ciPercentile` (default 99)
 
 ### Distribution Types
 - `evdType='GPD'` - GPD only (skips GEV)
@@ -364,7 +364,7 @@ rlevGPD, rlevGPDErr = tsEvaComputeReturnLevelsGPDFromAnalysisObj(
 - `gevType='Gumbel'` - fit Gumbel instead of full GEV (shape fixed at 0)
 - `potPercentiles=[97, 97.5, 98, 98.5, 99]` - multiple candidate thresholds scanned to match target events/year
 - `potThreshold=value` - fixed POT threshold (use with `doSampleData=False` in stationary mode)
-- `ciPercentile=98` - percentile for CI estimation (required for `trendlinear`, `trendCIPercentile`, `seasonalCIPercentile`)
+- `ciPercentile=98` - amplitude percentile (default 99, used by `trendlinear`, `trendCIPercentile`, `seasonalCIPercentile`)
 - `extremeLowThreshold=0.1` - minimum value threshold; values below this are excluded from extreme analysis
 
 ---
@@ -377,7 +377,7 @@ MATLAB tsEVA uses shape parameter ε (epsilon). scipy.stats.genextreme uses c = 
 
 ## Timestamps: datenum Format Throughout
 
-The Python port uses MATLAB's datenum format (ordinal days) consistently throughout — `timeAndSeries[:, 0]` contains ordinal day numbers just like in MATLAB. Conversion utilities exist for working with native Python/pandas datetime objects:
+Supply MATLAB serial days in `timeAndSeries[:, 0]`: Python date ordinal + 366 + fractional day. Use the conversion helpers to preserve subdaily timestamps.
 - `tsEvaPandasDate2DateNum(dates)` converts pandas Series/Index to datenum array
 - `datetime_to_datenum(dt)` converts a single datetime object
 - `datenum_to_datetime(datenum_value)` does the inverse
@@ -390,4 +390,4 @@ This means all example scripts that load CSV data with year/month/day/hour colum
 
 Mentaschi, L., et al. (2016). The transformed-stationary approach: a generic and simplified methodology for non-stationary extreme value analysis. Hydrol. Earth Syst. Sci., 20, 3527-3547.
 
-Bahmanpour, F., et al. (2025). Transformed-Stationary EVA 2.0: A Generalized Framework for Non-Stationary Joint Extremes Analysis. Hydrol. Earth Syst. Sci. (under review).
+Bahmanpour, M. H., et al. (2026). Transformed-stationary EVA 2.0: a generalized framework for non-stationary multivariate extremes analysis. Hydrol. Earth Syst. Sci., 30, 2301–2314. [Published article](https://doi.org/10.5194/hess-30-2301-2026).

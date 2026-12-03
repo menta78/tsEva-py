@@ -2,7 +2,7 @@
 
 This section provides **soft (non-prescriptive) guidelines** for choosing the
 parameters controlling univariate declustering and multivariate event pairing
-in the tsEVA 2.0 framework, as implemented in `tsEvaMultivariate.py` (Python port).
+in the tsEVA 2.0 framework, as implemented in `tsEvaMultivariate.py`.
 
 These parameters define how *independent events* are identified in each margin
 and how they are combined into *compound (multivariate) events*. Their choice

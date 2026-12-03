@@ -347,7 +347,7 @@ import tsEvaMultivariate as tsm
 np.random.seed(42)
 
 # =============================================================================
-# Case Study 02 — Bahmanpour et al., 2025
+# Case Study 02 — Bahmanpour et al., 2026
 # Trivariate spatial dependence of SWH across three Marshall-Islands locations.
 # 3-hourly SWH, 1950-2020, non-stationary Gumbel copula with GPD margins.
 # =============================================================================

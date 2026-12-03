@@ -6,7 +6,7 @@ This repository contains **Tessa P**, the expert assistant for tsEVA extreme val
 
 ## Project Overview
 
-Python port of the MATLAB tsEva framework for extreme value analysis (EVA). Supports both monovariate and multivariate (copula-based) non-stationary extreme event analysis. The reference implementation is in MATLAB at `D:\src\git\tsEva`.
+tsEva-py is the actively developed Python implementation of transformed-stationary EVA. It extends the original MATLAB toolbox and supports monovariate and multivariate (copula-based) non-stationary analysis.
 
 ## Architecture
 
@@ -65,10 +65,10 @@ GPD uses threshold-based parameterization: shape (ξ), scale (σ), threshold (u)
 
 1. **Working directory matters** — test scripts use relative paths to data files. Always run from the script's own directory.
 2. **GEV sign convention** — forgetting that scipy uses c = -ε will produce incorrect fits and return levels.
-3. **Bootstrap CI computation** — `tsEva.py` uses percentile-based CIs (32nd/68th percentiles of bootstrap samples), not standard error propagation. Don't confuse with parametric methods.
+3. **Uncertainty** — Check the selected estimator before describing its intervals. The module provides bootstrap and Hessian-based fits. Return-level uncertainty also involves propagation of parameter errors.
 4. **Ex-post correction is a no-op for strongly-correlated data** — when all sampled combos are all-exceed (tightly-correlated stations), `jointextremes2` is empty → w=1.0 → no change. This is correct, not a bug. The correction only engages when genuine unpaired (marginal-only) exceedances exist.
 5. **Ex-post correction direction** — Gaussian: `rho_corr = rho_obs * w` (always decreases |ρ| toward 0). Gumbel: `lambdaC = w * lambdaU` (pushes θ toward 1 = independence). Do NOT invert these.
 
 ## Reference Implementation
 
-MATLAB code at `D:\src\git\tsEva` is the ground truth for algorithmic behavior. When in doubt about numerical results, compare against MATLAB output using identical inputs and parameters.
+Use the current Python modules and their callers to establish API and numerical behavior. Use the original MATLAB toolbox for historical comparisons and check whether differences are intentional.
