@@ -37,6 +37,16 @@ def datenum_to_datetime(datenum):
     return base_dt + timedelta(seconds=total_seconds)
 
 
+def datenum_array_to_datetime(datenum_arr):
+    """Convert an array of tsEva datenums to a pandas DatetimeIndex.
+    
+    Uses ordinal arithmetic (subtract 366, then fromordinal) which is correct
+    for our data range — not Unix epoch offset which gives wrong dates.
+    """
+    result = [datenum_to_datetime(d) for d in datenum_arr]
+    return pd.DatetimeIndex(result)
+
+
 def tsEvaPandasDate2DateNum(dates):
     """Convert a pandas DatetimeIndex or datetime Series to tsEva datenum (MATLAB serial days)."""
     dates = pd.DatetimeIndex(dates)
@@ -2579,17 +2589,23 @@ def tsEvaPlotTransfToStat(timeStamps, statSeries, srsmean, stdDev, thirdMom, fou
     legendLocation=kwargs.get('legendLocation','upper right')
     ylim=kwargs.get('ylim',None)
 
+    # If timestamps are pandas datetime objects, convert to numeric ordinals for internal operations
+    if isinstance(timeStamps, pd.DatetimeIndex):
+        ts_numeric = timeStamps.map(lambda t: t.toordinal())
+    else:
+        ts_numeric = timeStamps
+    
     min_date=datetime(minyear, 1, 1)
     max_date=datetime(maxyear, 1, 1)
     minTS=min_date.toordinal()
     maxTS=max_date.toordinal()
 
-    filtered_statSeries = statSeries[(timeStamps >= minTS) & (timeStamps <= maxTS)]
-    filtered_srsmean = srsmean[(timeStamps >= minTS) & (timeStamps <= maxTS)]
-    filtered_stdDev = stdDev[(timeStamps >= minTS) & (timeStamps <= maxTS)]
-    filtered_thirdMom = thirdMom[(timeStamps >= minTS) & (timeStamps <= maxTS)]
-    filtered_fourthMom = fourthMom[(timeStamps >= minTS) & (timeStamps <= maxTS)]
-    filtered_timeStamps = timeStamps[(timeStamps >= minTS) & (timeStamps <= maxTS)]
+    filtered_statSeries = statSeries[(ts_numeric >= minTS) & (ts_numeric <= maxTS)]
+    filtered_srsmean = srsmean[(ts_numeric >= minTS) & (ts_numeric <= maxTS)]
+    filtered_stdDev = stdDev[(ts_numeric >= minTS) & (ts_numeric <= maxTS)]
+    filtered_thirdMom = thirdMom[(ts_numeric >= minTS) & (ts_numeric <= maxTS)]
+    filtered_fourthMom = fourthMom[(ts_numeric >= minTS) & (ts_numeric <= maxTS)]
+    filtered_timeStamps = timeStamps[(ts_numeric >= minTS) & (ts_numeric <= maxTS)]
 
     minTS = min(filtered_timeStamps);
     maxTS = max(filtered_timeStamps);
@@ -2640,7 +2656,9 @@ def tsEvaPlotTransfToStat(timeStamps, statSeries, srsmean, stdDev, thirdMom, fou
     return phandles
 
 def tsEvaPlotTransfToStatFromAnalysisObj(nonStationaryEvaParams, stationaryTransformData, **kwargs):
-    timeStamps = stationaryTransformData.timeStamps
+    timeStamps_num = stationaryTransformData.timeStamps
+    # Convert datenum → pandas datetime for proper date formatting
+    timeStamps = datenum_array_to_datetime(timeStamps_num)
     series = stationaryTransformData.stationarySeries
     srmean = np.zeros_like(series)
     srstddev = np.ones_like(series)
@@ -2657,7 +2675,13 @@ def tsEvaPlotTransfToStatFromAnalysisObj(nonStationaryEvaParams, stationaryTrans
 
 def tsEvaPlotGEVImageSc(Y, timeStamps, epsilon, sigma, mu, **kwargs):
     avgYearLength = 365.2425
-    nyears = (max(timeStamps) - min(timeStamps)) / avgYearLength
+    # If timestamps are pandas datetime objects, convert to numeric ordinals for internal operations
+    if isinstance(timeStamps, pd.DatetimeIndex):
+        ts_numeric = timeStamps.map(lambda t: t.toordinal())
+    else:
+        ts_numeric = timeStamps
+    
+    nyears = (max(ts_numeric) - min(ts_numeric)) / avgYearLength
     nelmPerYear = len(timeStamps) / nyears
 
     # Default arguments
@@ -2681,9 +2705,11 @@ def tsEvaPlotGEVImageSc(Y, timeStamps, epsilon, sigma, mu, **kwargs):
     minTS=min_date.toordinal()
     maxTS=max_date.toordinal()
 
-    sigma = sigma[(timeStamps >= minTS) & (timeStamps <= maxTS)]
-    mu = mu[(timeStamps >= minTS) & (timeStamps <= maxTS)]
-    timeStamps = timeStamps[(timeStamps >= minTS) & (timeStamps <= maxTS)]
+    mask = (ts_numeric >= minTS) & (ts_numeric <= maxTS)
+    sigma = sigma[mask]
+    mu = mu[mask]
+    timeStamps = timeStamps[mask]
+    ts_numeric = ts_numeric[mask]
 
 
     # Handle figure and axes
@@ -2693,10 +2719,10 @@ def tsEvaPlotGEVImageSc(Y, timeStamps, epsilon, sigma, mu, **kwargs):
     else:
         phandles = [ax]
 
-    # Setup time range
+    # Setup time range using numeric ordinals for internal operations
     L = len(timeStamps)
-    minTS = timeStamps[0]
-    maxTS = timeStamps[-1]
+    minTS = ts_numeric[0]
+    maxTS = ts_numeric[-1]
     
     npdf = int(np.ceil(((maxTS - minTS) / avgYearLength) * nPlottedTimesByYear))
     navg = int(np.ceil(L / npdf))
@@ -2714,8 +2740,8 @@ def tsEvaPlotGEVImageSc(Y, timeStamps, epsilon, sigma, mu, **kwargs):
         epsilonMtx = epsilon_.reshape(navg, -1)
         epsilon0 = np.nanmean(epsilonMtx, axis=0).T
 
-    # Interpolation for sigma and mu
-    sigma_ = np.interp(timeStamps_plot, timeStamps, sigma)
+    # Interpolation for sigma and mu using numeric ordinals
+    sigma_ = np.interp(timeStamps_plot, ts_numeric, sigma)
     sigmaMtx = sigma_.reshape(-1, navg)
 
     if sigmaMtx.shape[0] > 1:
@@ -2724,7 +2750,7 @@ def tsEvaPlotGEVImageSc(Y, timeStamps, epsilon, sigma, mu, **kwargs):
     else:
         sigma0 = np.transpose(sigmaMtx)
     
-    mu_ = np.interp(timeStamps_plot, timeStamps, mu)
+    mu_ = np.interp(timeStamps_plot, ts_numeric, mu)
     muMtx = mu_.reshape(-1, navg)
     if muMtx.shape[0] > 1:
         mu0 = np.nanmean(muMtx, axis=1)
@@ -2747,13 +2773,18 @@ def tsEvaPlotGEVImageSc(Y, timeStamps, epsilon, sigma, mu, **kwargs):
     phandles.append(cax)
 
 
-    # Formatting the axes
+    # Formatting the axes — imshow uses numeric coordinates internally,
+    # so DateFormatter won't work; set explicit ticks with fromordinal labels instead
     ax.set_xlabel('Year', fontsize=labelFontSize)
     ax.set_ylabel(ylabel, fontsize=labelFontSize)
     ax.tick_params(axis='both', labelsize=axisFontSize)
-
-    # Date formatting
-    ax.xaxis.set_major_formatter(plt.matplotlib.dates.DateFormatter(dateformat))
+    
+    # Set evenly-spaced xticks across the extent range and label them as dates
+    n_xticks = 6
+    tick_positions = np.linspace(minTS, maxTS, n_xticks)
+    ax.set_xticks(tick_positions)
+    ax.set_xticklabels([datetime.fromordinal(int(t)).strftime(dateformat) for t in tick_positions])
+    
     ax.grid(True)
 
     # Adjust xticks if provided
@@ -2772,7 +2803,13 @@ def tsEvaPlotGEVImageSc(Y, timeStamps, epsilon, sigma, mu, **kwargs):
 
 def tsEvaPlotGPDImageSc(Y, timeStamps, epsilon, sigma, threshold, **kwargs):
     avgYearLength = 365.2425
-    nyears = (max(timeStamps) - min(timeStamps)) / avgYearLength
+    # If timestamps are pandas datetime objects, convert to numeric ordinals for internal operations
+    if isinstance(timeStamps, pd.DatetimeIndex):
+        ts_numeric = timeStamps.map(lambda t: t.toordinal())
+    else:
+        ts_numeric = timeStamps
+    
+    nyears = (max(ts_numeric) - min(ts_numeric)) / avgYearLength
     nelmPerYear = len(timeStamps) / nyears
 
     # Default arguments
@@ -2796,9 +2833,11 @@ def tsEvaPlotGPDImageSc(Y, timeStamps, epsilon, sigma, threshold, **kwargs):
     minTS=min_date.toordinal()
     maxTS=max_date.toordinal()
 
-    sigma = sigma[(timeStamps >= minTS) & (timeStamps <= maxTS)]
-    threshold = threshold[(timeStamps >= minTS) & (timeStamps <= maxTS)]
-    timeStamps = timeStamps[(timeStamps >= minTS) & (timeStamps <= maxTS)]
+    mask = (ts_numeric >= minTS) & (ts_numeric <= maxTS)
+    sigma = sigma[mask]
+    threshold = threshold[mask]
+    timeStamps = timeStamps[mask]
+    ts_numeric = ts_numeric[mask]
     
     # Handle figure and axes
     if ax is None:
@@ -2807,9 +2846,10 @@ def tsEvaPlotGPDImageSc(Y, timeStamps, epsilon, sigma, threshold, **kwargs):
     else:
         phandles = [ax]
 
+    # Setup time range using numeric ordinals for internal operations
     L = len(timeStamps)
-    minTS = timeStamps[0]
-    maxTS = timeStamps[-1]
+    minTS = ts_numeric[0]
+    maxTS = ts_numeric[-1]
 
     npdf = int(np.ceil(((maxTS - minTS) / avgYearLength) * nPlottedTimesByYear))
     navg = int(np.ceil(L / npdf))
@@ -2827,7 +2867,8 @@ def tsEvaPlotGPDImageSc(Y, timeStamps, epsilon, sigma, threshold, **kwargs):
         epsilonMtx = epsilon_.reshape(navg, -1)
         epsilon0 = np.nanmean(epsilonMtx, axis=0).T
 
-    sigma_ = np.interp(timeStamps_plot, timeStamps, sigma)
+    # Interpolation for sigma and threshold using numeric ordinals
+    sigma_ = np.interp(timeStamps_plot, ts_numeric, sigma)
     sigmaMtx = sigma_.reshape(-1, navg)
 
     if sigmaMtx.shape[0] > 1:
@@ -2836,7 +2877,7 @@ def tsEvaPlotGPDImageSc(Y, timeStamps, epsilon, sigma, threshold, **kwargs):
     else:
         sigma0 = np.transpose(sigmaMtx)
 
-    threshold_ = np.interp(timeStamps_plot, timeStamps, threshold)
+    threshold_ = np.interp(timeStamps_plot, ts_numeric, threshold)
     thresholdMtx = threshold_.reshape(-1, navg)
     if thresholdMtx.shape[0] > 1:
         threshold0 = np.nanmean(thresholdMtx, axis=1)
@@ -2856,13 +2897,18 @@ def tsEvaPlotGPDImageSc(Y, timeStamps, epsilon, sigma, threshold, **kwargs):
     
     phandles.append(cax)
 
-    # Formatting the axes
+    # Formatting the axes — imshow uses numeric coordinates internally,
+    # so DateFormatter won't work; set explicit ticks with fromordinal labels instead
     ax.set_xlabel('Year', fontsize=labelFontSize)
     ax.set_ylabel(ylabel, fontsize=labelFontSize)
     ax.tick_params(axis='both', labelsize=axisFontSize)
-
-    # Date formatting
-    ax.xaxis.set_major_formatter(plt.matplotlib.dates.DateFormatter(dateformat))
+    
+    # Set evenly-spaced xticks across the extent range and label them as dates
+    n_xticks = 6
+    tick_positions = np.linspace(minTS, maxTS, n_xticks)
+    ax.set_xticks(tick_positions)
+    ax.set_xticklabels([datetime.fromordinal(int(t)).strftime(dateformat) for t in tick_positions])
+    
     ax.grid(True)
 
     # Adjust xticks if provided
@@ -2881,7 +2927,9 @@ def tsEvaPlotGPDImageSc(Y, timeStamps, epsilon, sigma, threshold, **kwargs):
 
 def tsEvaPlotGEVImageScFromAnalysisObj(X, nonStationaryEvaParams, stationaryTransformData, **kwargs):
     
-    timeStamps = stationaryTransformData.timeStamps
+    timeStamps_num = stationaryTransformData.timeStamps
+    # Convert datenum → pandas datetime for proper date formatting
+    timeStamps = datenum_array_to_datetime(timeStamps_num)
     epsilon = -nonStationaryEvaParams[0]['parameters']['epsilon']
     sigma = nonStationaryEvaParams[0]['parameters']['sigma']
     mu = nonStationaryEvaParams[0]['parameters']['mu']
@@ -2892,7 +2940,9 @@ def tsEvaPlotGEVImageScFromAnalysisObj(X, nonStationaryEvaParams, stationaryTran
     return phandles
 
 def tsEvaPlotGPDImageScFromAnalysisObj(Y, nonStationaryEvaParams, stationaryTransformData, **kwargs):
-    timeStamps = stationaryTransformData.timeStamps
+    timeStamps_num = stationaryTransformData.timeStamps
+    # Convert datenum → pandas datetime for proper date formatting
+    timeStamps = datenum_array_to_datetime(timeStamps_num)
     epsilon = nonStationaryEvaParams[1]['parameters']['epsilon']
     sigma = nonStationaryEvaParams[1]['parameters']['sigma']
     threshold = nonStationaryEvaParams[1]['parameters']['threshold']
@@ -2923,18 +2973,26 @@ def tsEvaPlotSeriesTrendStdDev(timeStamps, series, trend, stdDev, **kwargs):
     # Convert years to matplotlib date numbers for filtering
     min_date=datetime(minYear, 1, 1)
     max_date=datetime(maxYear, 1, 1)
+    
+    # If timestamps are pandas datetime objects, convert back to numeric ordinals for filtering/interpolation
+    if isinstance(timeStamps, pd.DatetimeIndex):
+        ts_numeric = timeStamps.map(lambda t: t.toordinal())
+        stats_ts_numeric = statsTimeStamps.map(lambda t: t.toordinal()) if isinstance(statsTimeStamps, pd.DatetimeIndex) else statsTimeStamps
+    else:
+        ts_numeric = timeStamps
+        stats_ts_numeric = statsTimeStamps
+    
     minTS=min_date.toordinal()
     maxTS=max_date.toordinal()
     
-    # Filtering data
-    
-    filtered_timeStamps = timeStamps[(timeStamps >= minTS) & (timeStamps <= maxTS)]
-    filtered_series = series[(timeStamps >= minTS) & (timeStamps <= maxTS)]
+    # Filtering data using numeric ordinals
+    filtered_timeStamps = timeStamps[(ts_numeric >= minTS) & (ts_numeric <= maxTS)]
+    filtered_series = series[(ts_numeric >= minTS) & (ts_numeric <= maxTS)]
 
-    filtered_statsTS = statsTimeStamps[(statsTimeStamps >= minTS) & (statsTimeStamps <= maxTS)]
+    filtered_statsTS = statsTimeStamps[(stats_ts_numeric >= minTS) & (stats_ts_numeric <= maxTS)]
     
-    filtered_trend = trend[(timeStamps >= minTS) & (timeStamps <= maxTS)]
-    filtered_stdDev = stdDev[(timeStamps >= minTS) & (timeStamps <= maxTS)]
+    filtered_trend = trend[(ts_numeric >= minTS) & (ts_numeric <= maxTS)]
+    filtered_stdDev = stdDev[(ts_numeric >= minTS) & (ts_numeric <= maxTS)]
 
     upCI = filtered_trend + filtered_stdDev
     downCI = filtered_trend - filtered_stdDev
@@ -3111,8 +3169,9 @@ def tsEvaPlotSeriesTrendStdDevFromAnalysisObj(nonStationaryEvaParams,stationaryT
     minYear = kwargs.get('minYear',1)
     maxYear = kwargs.get('maxYear',9999)
 
-    # Extract required series
-    timeStamps = stationaryTransformData.timeStamps
+    # Extract required series and convert datenum → pandas datetime for proper date formatting
+    timeStamps_num = stationaryTransformData.timeStamps
+    timeStamps = datenum_array_to_datetime(timeStamps_num)
     series = stationaryTransformData.nonStatSeries
     trend = stationaryTransformData.trendSeries
     std_dev = stationaryTransformData.stdDevSeries
