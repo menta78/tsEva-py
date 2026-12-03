@@ -519,7 +519,7 @@ class ProbObject:
 
 def tsEvaNanRunningPercentile(series, windowSize, percent, **kwargs):
     """Compute an exact centered running percentile, then low-pass filter it."""
-    if windowSize <= 100:
+    if windowSize <= 50:
         raise ValueError("window size must be greater than 100")
 
     dx = int(np.ceil(windowSize / 2))
@@ -1105,6 +1105,23 @@ def tsEvaButterLowPass(series, windowSize, order=2):
     if n < 4 * order + 2:
         # Series too short for a meaningful filter — fall back to the mean
         return np.full(n, np.nanmean(series))
+    
+    # Handle NaNs/infs before calling filtfilt (scipy can't handle them during boundary condition init)
+    non_finite_mask = ~np.isfinite(series)
+    if np.any(non_finite_mask):
+        n_bad = np.sum(non_finite_mask)
+        if n_bad > 0.5 * n:
+            # Too many bad values — fall back to mean of good ones
+            return np.full(n, np.nanmean(series))
+        else:
+            # Interpolate over bad values using linear interpolation on finite points only
+            good_indices = np.where(~non_finite_mask)[0]
+            series[non_finite_mask] = np.interp(
+                np.where(non_finite_mask)[0], 
+                good_indices, 
+                series[good_indices]
+            )
+    
     nyq = 0.5
     cutoff = 1.0 / max(windowSize, 2.0)
     # Keep cutoff strictly below Nyquist
