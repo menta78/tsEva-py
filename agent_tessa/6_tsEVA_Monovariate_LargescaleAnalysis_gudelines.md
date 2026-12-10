@@ -243,8 +243,6 @@ thresholdGPD[ipt, :]    = np.array(nonStationaryEvaParams[1]['parameters']['thre
 thresholdGPDErr[ipt, :] = np.array(nonStationaryEvaParams[1]['paramErr']['thresholdErr'])
 ```
 
-> **GEV sign convention:** `epsilon` here follows MATLAB convention (shape parameter ε). scipy.stats.genextreme uses c = -ε. When comparing with scipy fits or reading parameters from other tools, remember the sign flip.
-
 ---
 
 ### 2.5 Optional per-point saving of analysis details (debug/QC)

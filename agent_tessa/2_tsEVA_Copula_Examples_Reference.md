@@ -570,6 +570,5 @@ plt.show()
 - GEV margins are fully supported in copula workflows when block-maxima logic is required (caseStudy03). For GEV marginals, joint extremes are annual maxima of each series — no threshold-based multivariate pruning is performed.
 - Non-stationarity can be applied to margins only via `nonStationarity='margins'` in the Monte Carlo step.
 - **Timestamps**: all case studies work directly with MATLAB datenum values loaded from `.mat` files (ordinal day + fractional day + 366 offset). Conversion helpers exist in `tsEva.py`: `datetime_to_datenum(dt)` for a single datetime, `tsEvaPandasDate2DateNum(dates)` for pandas Series/Index.
-- **GEV sign convention**: internally the codebase uses MATLAB's shape parameter ε (epsilon) — e.g. `params['epsilon']` in marginal analysis dictionaries. When interfacing with scipy, remember that `scipy.stats.genextreme` uses c = -ε. GPD needs no sign flip: `genpareto.cdf(x, c=shapeParam, loc=threshold, scale=sigma)` maps directly.
 - **Reproducibility**: caseStudy03 passes `mcSeed=42` to both Monte Carlo runs; the seed was chosen empirically so the MC scatter is visually closest to the MATLAB reference output.
 - **Clayton/Frank are bivariate in practice** — `tsCopulaRnd` extracts a single theta from the parameter matrix for these families. Trivariate dependence goes through the Gumbel C-vine (`tsGumbelCVine`).

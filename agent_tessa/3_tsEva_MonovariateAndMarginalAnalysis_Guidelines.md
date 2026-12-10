@@ -13,7 +13,7 @@ It is intentionally **not limited to a single parameter or function**. Instead, 
 
 Within this document, individual sections address **specific tsEva-py arguments and design choices** (e.g. POT threshold selection, declustering, event rates). Each section should be read as one component of a broader, coherent modelling framework.
 
-> **Sign convention note.** The MATLAB reference uses the GEV shape parameter ε (epsilon). In tsEva-py, fits go through `scipy.stats.genextreme`, whose shape is `c = -ε`. When reading or writing parameters across frameworks, always check which convention is in use — the codebase applies `c_scipy = -epsilon_MATLAB` consistently.
+> **GEV shape parameter conventions.** In tsEva/tsEva-py ε > 0 is consistent with a Fréchet-type distribution. As scipy genextremes adopts the opposite convention, the sign of the shape parameter is flipped inside of tsEva.py
 
 ---
 
@@ -368,7 +368,7 @@ This is the 1st output of `tsEvaNonStationary`.
 
 `nonStationaryEvaParams` is a list of two dicts that summarize the tsEVA extreme-value modelling done after the Transformed-Stationary step, and then mapped back to the original (non-stationary) domain. In typical outputs you find two entries: (1) `method='GEVstat'` for Block Maxima/GEV, and (2) `method='GPDstat'` for POT/GPD. Both entries share the same internal organization: `method`, `parameters`, `paramErr`, `stationaryParams`, `objs`.
 
-How to read `parameters` (the "non-stationary" result): these are the EVA parameters expressed in the original space and generally vary in time. For GEVstat, `parameters` represents the time-varying GEV; commonly the shape ε is kept constant while location/scale evolve — remember that internally scipy's `c = -ε`. `timeDelta` gives the block length; in seasonal block-maxima analyses it reflects the seasonal block definition. For GPDstat, `parameters` gives the time-varying GPD/threshold model, including metadata on the threshold choice (e.g., percentile like 99.5), the analysis time extent, and the number of peaks/exceedances; `timeDelta` may be present but its meaning can differ from the GEV case.
+How to read `parameters` (the "non-stationary" result): these are the EVA parameters expressed in the original space and generally vary in time. For GEVstat, `parameters` represents the time-varying GEV; commonly the shape ε is kept constant while location/scale evolve. `timeDelta` gives the block length; in seasonal block-maxima analyses it reflects the seasonal block definition. For GPDstat, `parameters` gives the time-varying GPD/threshold model, including metadata on the threshold choice (e.g., percentile like 99.5), the analysis time extent, and the number of peaks/exceedances; `timeDelta` may be present but its meaning can differ from the GEV case.
 
 How to read `paramErr`: this contains uncertainty estimates for the fitted parameters (content and dimensionality differ between GEV and GPD), and should be interpreted model-specifically (e.g., errors for time-varying location/scale/threshold, plus shape error).
 
