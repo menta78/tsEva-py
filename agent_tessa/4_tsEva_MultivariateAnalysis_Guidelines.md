@@ -24,8 +24,6 @@ The block-maxima–GEV approach avoids this issue, as each joint observation cor
 
 In summary, POT–GPD and block-maxima–GEV represent complementary approaches with different assumptions and limitations. The choice should be guided by the **event definition**, the **timescale of the processes**, the **dimensionality of the joint analysis**, and the **intended interpretation of compound impacts**, rather than by goodness-of-fit considerations alone.
 
-> **Sign convention note.** When GEV margins are used, remember that MATLAB uses shape ε while `scipy.stats.genextreme` (used in tsEva-py) uses `c = -ε`. The codebase applies this flip consistently; check the convention when reading parameters across frameworks.
-
 ---
 
 

@@ -6,6 +6,7 @@ This folder contains the tsEVA reference documents used to guide analysis and co
 - **0_README.md is the routing authority.** tsEva-py is the actively developed implementation. Verify current behavior in the local Python source and examples when these notes disagree.
 - **Only use tsEVA functions/workflows that are explicitly documented** in the reference files listed here.
 - If a capability is mentioned conceptually but not demonstrated in the examples/guidelines, **do not invent function names**. You may provide "speculative notes" separately and clearly labeled.
+- **Protected reference modules:** `tsEva.py` and `tsEvaMultivariate.py` must NOT be modified. They are reference modules that should change as little as possible. Any adaptation, extension, or fix must be implemented in the calling scripts (e.g., under `test_monovariate/`, `test_multivariate/`, `course_coastalrisk_wakoma/`), not in the core modules.
 
 ## Framework overview (brief)
 tsEVA implements the **Transformed-Stationary (TS)** methodology for **non-stationary EVA**:
@@ -51,9 +52,6 @@ Open only for implementation alignment/debugging.
 - "Which copula family should I use?" → `4_`
 - "NetCDF time axis looks wrong" → `5_`
 - "Large-scale gridded run, memory issues" → `6_`
-
-## GEV sign convention (critical)
-MATLAB uses shape parameter ε (epsilon). scipy.stats.genextreme uses c = -ε. When reading/writing parameters or comparing with MATLAB output, always check which convention is in use. The codebase uses `c_scipy = -epsilon_MATLAB` consistently.
 
 ## Timestamps
 MATLAB datenum format: ordinal day + fractional day + 366 offset. Conversion functions available: `datetime_to_datenum(dt)` for single datetime, `tsEvaPandasDate2DateNum(dates)` for pandas Series/Index.

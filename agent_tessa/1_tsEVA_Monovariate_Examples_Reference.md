@@ -369,12 +369,6 @@ rlevGPD, rlevGPDErr = tsEvaComputeReturnLevelsGPDFromAnalysisObj(
 
 ---
 
-## GEV Sign Convention Note
-
-MATLAB tsEVA uses shape parameter ε (epsilon). scipy.stats.genextreme uses c = −ε — the negative of MATLAB's convention. The Python codebase stores fitted parameters under an `'epsilon'` key in the `gevParams` dict, but whether this represents MATLAB-style ε or scipy-style c depends on how `tsEVstatistics` maps them internally during fitting. When comparing parameter values between MATLAB and Python outputs, verify against actual fitted numbers rather than assuming they're directly comparable — a sign flip would produce incorrect return levels if missed.
-
----
-
 ## Timestamps: datenum Format Throughout
 
 Supply MATLAB serial days in `timeAndSeries[:, 0]`: Python date ordinal + 366 + fractional day. Use the conversion helpers to preserve subdaily timestamps.

@@ -28,7 +28,8 @@ Scripts must be run from their own directory due to relative data paths:
 ```powershell
 Push-Location d:/src/git/tsEva-py/test_monovariate
 $env:MPLBACKEND='Agg'  # non-blocking backend for headless execution
-& D:\Programs\Miniforge3-25.3.1\envs\Default\python.exe exampleGenerateSeriesEVAGraphs_ciPercentile.py
+& $py exampleGenerateSeriesEVAGraphs_ciPercentile.py
+
 Pop-Location
 ```
 
@@ -37,20 +38,19 @@ For multivariate:
 ```powershell
 Push-Location d:/src/git/tsEva-py/test_multivariate
 $env:MPLBACKEND='Agg'
-& D:\Programs\Miniforge3-25.3.1\envs\Default\python.exe caseStudy01.py
+& $py caseStudy01.py
 Pop-Location
 ```
+where $py is a suitable python environment, that is system specific.
+If you do not know the location of $py, ask the user
 
 ## Key Conventions
 
+### Protected Reference Modules (non-negotiable)
+`tsEva.py` and `tsEvaMultivariate.py` are **reference modules** and must NOT be modified. They should change as little as possible. Any adaptation, extension, or fix must be implemented in the calling scripts (e.g., under `test_monovariate/`, `test_multivariate/`, `course_coastalrisk_wakoma/`), not in the core modules.
+
 ### Timestamps
 MATLAB datenum format: ordinal day + fractional day + 366 offset. Conversion functions: `datetime_to_datenum(dt)` for single datetime, `tsEvaPandasDate2DateNum(dates)` for pandas Series/Index.
-
-### Distribution Parameter Sign Convention
-- **MATLAB GEV**: shape parameter ε (epsilon)
-- **scipy.stats.genextreme**: c = -ε (negative of MATLAB convention)
-
-When reading/writing parameters, always check which convention is in use. The codebase uses `c_scipy = -epsilon_MATLAB` consistently.
 
 ### GPD Parameters
 GPD uses threshold-based parameterization: shape (ξ), scale (σ), threshold (u). scipy's `genpareto` has loc=threshold by default — no sign flip needed unlike GEV.
@@ -64,8 +64,7 @@ GPD uses threshold-based parameterization: shape (ξ), scale (σ), threshold (u)
 ## Common Pitfalls
 
 1. **Working directory matters** — test scripts use relative paths to data files. Always run from the script's own directory.
-2. **GEV sign convention** — forgetting that scipy uses c = -ε will produce incorrect fits and return levels.
-3. **Uncertainty** — Check the selected estimator before describing its intervals. The module provides bootstrap and Hessian-based fits. Return-level uncertainty also involves propagation of parameter errors.
+2. **Uncertainty** — Check the selected estimator before describing its intervals. The module provides bootstrap and Hessian-based fits. Return-level uncertainty also involves propagation of parameter errors.
 4. **Ex-post correction is a no-op for strongly-correlated data** — when all sampled combos are all-exceed (tightly-correlated stations), `jointextremes2` is empty → w=1.0 → no change. This is correct, not a bug. The correction only engages when genuine unpaired (marginal-only) exceedances exist.
 5. **Ex-post correction direction** — Gaussian: `rho_corr = rho_obs * w` (always decreases |ρ| toward 0). Gumbel: `lambdaC = w * lambdaU` (pushes θ toward 1 = independence). Do NOT invert these.
 
